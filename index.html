@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="2026-12-26.5">
+<meta name="app-build" content="2026-12-26.6">
 <base target="_top">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1b3a24">
@@ -114,7 +114,7 @@ table.t tr.dayrow td{background:#f3f2e6;font-weight:700}
   </div>
   <main id="view"><div class="wrap"><div class="empty">جاري التحميل…</div></div></main>
   <div class="credit">تصميم وتنفيذ: أبو القاسم</div>
-  <div class="buildtag small" style="opacity:.55;font-size:11px">إصدار 2026-12-26.5</div>
+  <div class="buildtag small" style="opacity:.55;font-size:11px">إصدار 2026-12-26.4</div>
 </div>
 <nav class="nav" id="nav">
   <button data-go="home"><span class="ic" data-ico="home"></span>الرئيسية</button>
@@ -309,7 +309,7 @@ function viewOps(ws){
   el('view').innerHTML = '<div class="wrap">' + weekBar(w, 'viewOps') + '<div class="empty">جاري التحميل…</div></div>';
   api('weekGet', [w]).then(function(d){
     OPS.rows = d.operations;
-    var periods = Number(APP.settings.periods_per_day || 6);
+    var periods = Number(APP.settings.lab_periods_per_day || 6);
     var bySlot = {};
     d.operations.forEach(function(r){ bySlot[r.day+'|'+r.period] = r; });
     var days = APP.workDays || ['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس'];
@@ -317,8 +317,8 @@ function viewOps(ws){
     html += '<div class="card"><h2>سجل تشغيل معمل التطوير التكنولوجي</h2>'
       + '<div class="sub">'+d.rows.length+' حصة في جدول الأسبوع · '+d.approved+' معتمد · '+d.operations.length+' مسجلة</div>';
     if (!d.operations.length) {
-      html += '<div class="row"><button class="btn p" onclick="genOps()">توليد السجل من الجدول المعتمد</button></div>'
-        + '<div class="small" style="margin-top:8px">لو الجدول لسه مسودة، اعتمده من شاشة «الجدول» الأول.</div>';
+      html += '<div class="small">مفيش سجل لسه. السجل بيتولّد أوتوماتيك لما تدوس «اعتماد الأسبوع وتوليد السجل» في شاشة «الجدول».</div>'
+        + '<div class="row" style="margin-top:8px"><button class="btn p" onclick="goWeek()">روح للجدول واختار الحصص</button></div>';
     }
     html += '</div>';
     if (d.operations.length) {
@@ -370,6 +370,7 @@ function viewOps(ws){
     el('view').innerHTML = html;
   }).catch(function(e){ el('view').innerHTML = '<div class="wrap"><div class="card">خطأ: '+esc(e.message)+'</div></div>'; });
 }
+function goWeek(){ viewWeek(OPS.weekStart || APP.weekStart); }
 function genOps(){
   api('opsGenerate', [OPS.weekStart]).then(function(r){ toast('اتولد '+r.created+' سطر'); viewOps(OPS.weekStart); })
     .catch(function(e){ toast(e.message, true); });
@@ -403,22 +404,10 @@ function viewWeek(ws){
     var map = {};
     d.rows.forEach(function(r){ map[r.day+'|'+r.period] = r; });
     var html = '<div class="wrap">' + weekBar(w, 'viewWeek');
-    html += '<div class="card"><h2>جدول الحصص الأسبوعي</h2><div class="sub">'+d.rows.length+' حصة · '+d.approved+' معتمد · اضغط على أي خانة لتعديلها</div>'
-      + '<div class="row"><button class="btn p" onclick="fillWeek()">أملأ الأسبوع آليًا (٣٠ حصة)</button>'
-      + '<button class="btn g" onclick="quickSession()">أضف حصة يدويًا</button>'
-      + '<button class="btn g" onclick="autoPick()">اختيار عشوائي من جدول المدرسة</button></div>'
-      + '<div class="row" style="margin-top:8px"><button class="btn g" onclick="copyWeek()">نسخ أسبوع سابق</button></div>'
-      + '<div class="row" style="margin-top:8px"><button class="btn d" onclick="approveWeek()">اعتماد الأسبوع وتوليد السجل</button></div>'
-      + '<div class="row" style="margin-top:8px"><button class="btn g" onclick="openPrint(\'week-schedule\',{weekStart:\''+w+'\',size:\'A3\'})">طباعة جدول الحائط A3</button>'
-      + '<button class="btn s" onclick="openPrint(\'week-schedule\',{weekStart:\''+w+'\',size:\'A4\'})">طباعة A4</button></div></div>';
-    html += '<div class="card"><h2>حالة الأسبوع</h2><div class="sub" id="covSub">جاري الحساب…</div>'
-      + '<div class="bar"><div class="fill" id="covFill" style="width:0%"></div></div>'
-      + '<div class="small" id="covMissing"></div>'
-      + '<details style="margin-top:10px"><summary class="small">اقتراح حصص لفصل معيّن (اختياري)</summary>'
-      + '<div class="f" style="margin-top:8px"><select id="covClass"></select></div>'
-      + '<div class="row"><button class="btn g" onclick="suggestClass()">اقتراح حصص للفصل</button></div>'
-      + '<div id="covSuggest"></div></details></div>';
-    html += '<div class="card"><div class="scroll"><table class="t"><thead><tr><th>الحصة</th>'
+    // 1) الشبكة أول حاجة، ظاهرة كاملة من الأول
+    html += '<div class="card"><h2>جدول الحصص الأسبوعي</h2>'
+      + '<div class="sub">'+d.rows.length+' حصة في الأسبوع · '+d.approved+' معتمد · دوس على أي خانة تختار منها الحصة</div>'
+      + '<div class="scroll"><table class="t"><thead><tr><th>الحصة</th>'
       + days.map(function(dd, i){ return '<th>'+dd+'<br><span class="small">'+fmtDMY(addDays(w,i))+'</span></th>'; }).join('')
       + '</tr></thead><tbody>';
     for (var p = 1; p <= periods; p++) {
@@ -427,12 +416,29 @@ function viewWeek(ws){
         var r = map[dd+'|'+p];
         html += '<td style="cursor:pointer" onclick="editSlot(\''+dd+'\','+p+')">'
           + (r ? '<b>'+esc(r.class_name)+'</b><br><span class="small">'+esc(r.teacher_name||'')+'</span><br><span class="small">'+esc(r.subject||'')+'</span>'
-               + (r.status==='معتمد'?'<br><span class="pill">معتمد</span>':'') : '<span class="small">—</span>')
+               + (r.status==='معتمد'?'<br><span class="pill">معتمد</span>':'') : '<span class="small" style="opacity:.6">+ اختار حصة</span>')
           + '</td>';
       });
       html += '</tr>';
     }
-    html += '</tbody></table></div></div></div>';
+    html += '</tbody></table></div></div>';
+    // 2) الخطوات
+    html += '<div class="card"><h2>الخطوات</h2>'
+      + '<div class="row"><button class="btn d" onclick="approveWeek()">اعتماد الأسبوع وتوليد السجل</button></div>'
+      + '<div class="small" style="margin-top:6px">الاعتماد بياخد الحصص اللي انت اختارتها ويولّد سجل التشغيل الورقي.</div>'
+      + '<div class="row" style="margin-top:10px"><button class="btn g" onclick="autoPick()">اختيار عشوائي (اختياري)</button>'
+      + '<button class="btn g" onclick="quickSession()">أضف حصة يدويًا</button>'
+      + '<button class="btn g" onclick="copyWeek()">نسخ أسبوع سابق</button></div>'
+      + '<div class="row" style="margin-top:8px"><button class="btn s" onclick="openPrint(\'week-schedule\',{weekStart:\''+w+'\',size:\'A3\'})">طباعة جدول الحائط A3</button>'
+      + '<button class="btn s" onclick="openPrint(\'week-schedule\',{weekStart:\''+w+'\',size:\'A4\'})">طباعة جدول الأسبوع A4</button></div></div>';
+    // 3) حالة الأسبوع (معلومة على جنب)
+    html += '<div class="card"><h2>حالة الأسبوع</h2><div class="sub" id="covSub">جاري الحساب…</div>'
+      + '<div class="bar"><div class="fill" id="covFill" style="width:0%"></div></div>'
+      + '<div class="small" id="covMissing"></div>'
+      + '<details style="margin-top:10px"><summary class="small">اقتراح حصص لفصل معيّن (اختياري)</summary>'
+      + '<div class="f" style="margin-top:8px"><select id="covClass"></select></div>'
+      + '<div class="row"><button class="btn g" onclick="suggestClass()">اقتراح حصص للفصل</button></div>'
+      + '<div id="covSuggest"></div></details></div>';
     el('view').innerHTML = html;
     refreshInstall();
     loadCoverage(w);
