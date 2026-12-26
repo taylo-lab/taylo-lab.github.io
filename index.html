@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="2026-12-26.12">
+<meta name="app-build" content="2026-12-26.13">
 <base target="_top">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1b3a24">
@@ -733,16 +733,15 @@ function exportOne(entity){
 }
 
 /* ---------- جدول الحصص المدرسي ---------- */
-var TT = { rows:[], filter:'', limit:60, showExcluded:false };
+var TT = { rows:[], filter:'', limit:60, showExcluded:false, total:0, stats:null, searchTimer:null };
 function viewTimetable(){
   el('view').innerHTML = '<div class="wrap"><div class="empty">جاري التحميل…</div></div>';
-  api('listRows', ['Timetable_Imported', null]).then(function(d){
-    TT.rows = d.rows;
-    var approved = TT.rows.filter(function(r){ return r.status === 'معتمد'; }).length;
-    var excluded = TT.rows.filter(function(r){ return r.status === 'مستبعد (ثانوي)'; }).length;
+  api('listRows', ['Timetable_Imported', null, { limit: TT.limit, offset: 0, search: TT.filter }]).then(function(d){
+    TT.rows = d.rows; TT.total = d.total || d.rows.length; TT.stats = d.stats || null;
+    var st = TT.stats || { approved: 0, excluded: 0, total: TT.total };
     var html = '<div class="wrap">';
     html += '<div class="card"><h2>جدول الحصص المدرسي المستورد</h2>'
-      + '<div class="sub">'+approved+' حصة معتمدة · '+excluded+' مستبعدة (ثانوي) · إجمالي '+TT.rows.length+' سطر</div>'
+      + '<div class="sub">'+st.approved+' حصة معتمدة · '+st.excluded+' مستبعدة (ثانوي) · إجمالي '+st.total+' سطر · ظاهر دلوقتي '+TT.rows.length+'</div>'
       + '<div class="row"><button class="btn g" onclick="pasteTimetable()">لصق من Excel / CSV</button>'
       + '<button class="btn s" onclick="uploadPdf()">عندي ملف PDF</button></div>'
       + '<div class="row" style="margin-top:8px"><button class="btn s" onclick="manualTimetableRow()">إضافة سطر يدوي</button>'
@@ -764,8 +763,12 @@ function ttTable(){
     return (String(r.class_name)+' '+String(r.teacher_name)+' '+String(r.subject)+' '+String(r.day)).indexOf(q) >= 0;
   });
   if (!rows.length) return '<div class="empty">مفيش سطور. ارفع ملف الجدول أو الصق البيانات.</div>';
+  var shown = rows.slice(0, TT.limit);
+  var moreBtn = (rows.length > shown.length)
+    ? '<div class="row" style="margin-top:10px"><button class="btn g" onclick="ttMore()">تحميل المزيد (' + (rows.length - shown.length) + ' سطر)</button></div>'
+    : '';
   return '<div class="scroll"><table class="t"><thead><tr><th>اليوم</th><th>الحصة</th><th>الفصل</th><th>المعلم</th><th>المادة</th><th>الحالة</th><th></th></tr></thead><tbody>'
-    + rows.slice(0, TT.limit).map(function(r){
+    + shown.map(function(r){
         var pill = r.status === 'معتمد' ? '<span class="pill">معتمد</span>'
           : (r.status === 'مستبعد (ثانوي)' ? '<span class="pill w">مستبعد (ثانوي)</span>' : '<span class="pill w">مسودة</span>');
         var nextStatus = r.status === 'معتمد' ? 'مسودة' : 'معتمد';
@@ -776,11 +779,28 @@ function ttTable(){
           + btnLabel+'</button> '
           + '<button class="btn sm r" onclick="delTT(\''+r.id+'\')">حذف</button></td></tr>';
       }).join('') + '</tbody></table></div>'
-    + (rows.length > TT.limit ? '<div class="row" style="margin-top:8px"><button class="btn g" onclick="ttMore()">عرض المزيد ('+(rows.length-TT.limit)+' سطر فاضل)</button></div>' : '')
-    + (rows.length > TT.limit ? '<div class="small">بيتم عرض '+TT.limit+' سطر من '+rows.length+'. استخدم البحث للوصول السريع.</div>' : '');
+    + (TT.total > TT.rows.length ? '<div class="row" style="margin-top:8px"><button class="btn g" onclick="ttMore()">عرض المزيد ('+(TT.total-TT.rows.length)+' سطر فاضل)</button></div>' : '')
+    + (TT.total > TT.rows.length ? '<div class="small">بيتم عرض '+TT.rows.length+' سطر من '+TT.total+'. استخدم البحث للوصول السريع.</div>' : '');
 }
-function filterTT(q){ TT.filter = q; el('ttTable').innerHTML = ttTable(); }
-function ttMore(){ TT.limit = (TT.limit||60) + 60; el('ttTable').innerHTML = ttTable(); }
+function filterTT(q){
+  TT.filter = q;
+  clearTimeout(TT.searchTimer);
+  TT.searchTimer = setTimeout(function(){
+    api('listRows', ['Timetable_Imported', null, { limit: TT.limit, offset: 0, search: TT.filter }]).then(function(d){
+      TT.rows = d.rows; TT.total = d.total || 0;
+      var box = el('ttTable'); if (box) box.innerHTML = ttTable();
+    }).catch(function(e){ toast(e.message, true); });
+  }, 450);
+}
+function ttMore(){
+  var btn = event && event.target;
+  if (btn) { btn.disabled = true; btn.textContent = 'جاري التحميل…'; }
+  api('listRows', ['Timetable_Imported', null, { limit: 60, offset: TT.rows.length, search: TT.filter }]).then(function(d){
+    TT.rows = TT.rows.concat(d.rows);
+    TT.limit = TT.rows.length;
+    var box = el('ttTable'); if (box) box.innerHTML = ttTable();
+  }).catch(function(e){ toast(e.message, true); if (btn) { btn.disabled = false; btn.textContent = 'تحميل المزيد'; } });
+}
 function toggleExcluded(){ TT.showExcluded = !TT.showExcluded; viewTimetable(); }
 function toggleTT(id, status){
   api('saveRow', ['Timetable_Imported', { id:id, status:status }]).then(function(){ viewTimetable(); })
