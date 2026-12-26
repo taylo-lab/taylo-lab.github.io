@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="2026-12-26.13">
+<meta name="app-build" content="2026-12-26.14">
 <base target="_top">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1b3a24">
@@ -413,7 +413,7 @@ function viewWeek(ws){
   var w = WEEK.weekStart;
   el('view').innerHTML = '<div class="wrap">' + weekBar(w, 'viewWeek') + '<div class="empty">جاري التحميل…</div></div>';
   api('weekGet', [w]).then(function(d){
-    WEEK.rows = d.rows;
+    WEEK.rows = d.rows; WEEK.coverage = d.coverage || null;
     var periods = Number(APP.settings.lab_periods_per_day || 6);
     var days = APP.workDays || ['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس'];
     var map = {};
@@ -460,7 +460,7 @@ function viewWeek(ws){
   }).catch(function(e){ el('view').innerHTML = '<div class="wrap"><div class="card">خطأ: '+esc(e.message)+'</div></div>'; });
 }
 function loadCoverage(w){
-  api('weekCoverage', [w]).then(function(c){
+  var render = function(c){
     COV = c;
     var cap = c.capacity || 30, used = c.used || 0;
     var pct = cap ? Math.round(used / cap * 100) : 0;
@@ -476,7 +476,9 @@ function loadCoverage(w){
         return '<option value="'+esc(n)+'">'+esc(n)+(c.counts[n] ? ' ('+c.counts[n]+' حصة)' : '')+'</option>';
       }).join('');
     }
-  }).catch(function(e){ if (el('covSub')) el('covSub').textContent = 'تعذر الحساب: ' + e.message; });
+  };
+  if (WEEK.coverage && WEEK.weekStart === w) { render(WEEK.coverage); return; }
+  api('weekCoverage', [w]).then(render).catch(function(e){ if (el('covSub')) el('covSub').textContent = 'تعذر الحساب: ' + e.message; });
 }
 function suggestClass(){
   var cls = val('covClass');
