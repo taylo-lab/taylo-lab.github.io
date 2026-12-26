@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="2026-12-26.4">
+<meta name="app-build" content="2026-12-26.5">
 <base target="_top">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1b3a24">
@@ -114,7 +114,7 @@ table.t tr.dayrow td{background:#f3f2e6;font-weight:700}
   </div>
   <main id="view"><div class="wrap"><div class="empty">جاري التحميل…</div></div></main>
   <div class="credit">تصميم وتنفيذ: أبو القاسم</div>
-  <div class="buildtag small" style="opacity:.55;font-size:11px">إصدار 2026-12-26.4</div>
+  <div class="buildtag small" style="opacity:.55;font-size:11px">إصدار 2026-12-26.5</div>
 </div>
 <nav class="nav" id="nav">
   <button data-go="home"><span class="ic" data-ico="home"></span>الرئيسية</button>
@@ -398,25 +398,26 @@ function viewWeek(ws){
   el('view').innerHTML = '<div class="wrap">' + weekBar(w, 'viewWeek') + '<div class="empty">جاري التحميل…</div></div>';
   api('weekGet', [w]).then(function(d){
     WEEK.rows = d.rows;
-    var periods = Number(APP.settings.periods_per_day || 6);
+    var periods = Number(APP.settings.lab_periods_per_day || 6);
     var days = APP.workDays || ['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس'];
     var map = {};
     d.rows.forEach(function(r){ map[r.day+'|'+r.period] = r; });
     var html = '<div class="wrap">' + weekBar(w, 'viewWeek');
     html += '<div class="card"><h2>جدول الحصص الأسبوعي</h2><div class="sub">'+d.rows.length+' حصة · '+d.approved+' معتمد · اضغط على أي خانة لتعديلها</div>'
-      + '<div class="row"><button class="btn p" onclick="quickSession()">أضف حصة يدويًا</button>'
-      + '<button class="btn g" onclick="autoPick()">اختيار عشوائي</button></div>'
+      + '<div class="row"><button class="btn p" onclick="fillWeek()">أملأ الأسبوع آليًا (٣٠ حصة)</button>'
+      + '<button class="btn g" onclick="quickSession()">أضف حصة يدويًا</button>'
+      + '<button class="btn g" onclick="autoPick()">اختيار عشوائي من جدول المدرسة</button></div>'
       + '<div class="row" style="margin-top:8px"><button class="btn g" onclick="copyWeek()">نسخ أسبوع سابق</button></div>'
       + '<div class="row" style="margin-top:8px"><button class="btn d" onclick="approveWeek()">اعتماد الأسبوع وتوليد السجل</button></div>'
       + '<div class="row" style="margin-top:8px"><button class="btn g" onclick="openPrint(\'week-schedule\',{weekStart:\''+w+'\',size:\'A3\'})">طباعة جدول الحائط A3</button>'
       + '<button class="btn s" onclick="openPrint(\'week-schedule\',{weekStart:\''+w+'\',size:\'A4\'})">طباعة A4</button></div></div>';
-    html += '<div class="card"><h2>تغطية الفصول</h2><div class="sub" id="covSub">جاري حساب التغطية…</div>'
+    html += '<div class="card"><h2>حالة الأسبوع</h2><div class="sub" id="covSub">جاري الحساب…</div>'
       + '<div class="bar"><div class="fill" id="covFill" style="width:0%"></div></div>'
       + '<div class="small" id="covMissing"></div>'
-      + '<div class="f" style="margin-top:10px"><label>اختار فصل واقترح له حصص</label><select id="covClass"></select></div>'
-      + '<div class="row"><button class="btn p" onclick="suggestClass()">اقتراح حصص للفصل</button>'
-      + '<button class="btn g" onclick="pickCoverage()">توزيع آلي يراعي التغطية</button></div>'
-      + '<div id="covSuggest"></div></div>';
+      + '<details style="margin-top:10px"><summary class="small">اقتراح حصص لفصل معيّن (اختياري)</summary>'
+      + '<div class="f" style="margin-top:8px"><select id="covClass"></select></div>'
+      + '<div class="row"><button class="btn g" onclick="suggestClass()">اقتراح حصص للفصل</button></div>'
+      + '<div id="covSuggest"></div></details></div>';
     html += '<div class="card"><div class="scroll"><table class="t"><thead><tr><th>الحصة</th>'
       + days.map(function(dd, i){ return '<th>'+dd+'<br><span class="small">'+fmtDMY(addDays(w,i))+'</span></th>'; }).join('')
       + '</tr></thead><tbody>';
@@ -440,21 +441,21 @@ function viewWeek(ws){
 function loadCoverage(w){
   api('weekCoverage', [w]).then(function(c){
     COV = c;
-    var pct = c.classes.length ? Math.round(c.covered.length / c.classes.length * 100) : 0;
-    el('covSub').textContent = 'اتغطى ' + c.covered.length + ' من ' + c.classes.length + ' فصل · '
-      + c.used + ' حصة من ' + c.capacity + ' في الأسبوع (المعمل ' + c.labPeriods + ' حصص من ' + c.schoolPeriods + ')';
+    var cap = c.capacity || 30, used = c.used || 0;
+    var pct = cap ? Math.round(used / cap * 100) : 0;
+    el('covSub').textContent = 'متملّي ' + used + ' من ' + cap + ' خانة في الأسبوع (٥ أيام × ٦ حصص) · '
+      + (c.approved || 0) + ' معتمد';
     el('covFill').style.width = pct + '%';
-    el('covMissing').innerHTML = c.missing.length
-      ? 'لسه ما دخلوش: ' + c.missing.map(esc).join(' · ')
-        + (c.fullCoveragePossible ? '' : '<br><b>عدد الفصول (' + c.classes.length + ') أكبر من سعة الأسبوع (' + c.capacity + ') — التغطية الكاملة مش ممكنة في أسبوع واحد، وتكمّل الأسبوع اللي بعده.</b>')
-      : 'كل الفصول اتغطت ✓';
+    el('covMissing').innerHTML = (used >= cap)
+      ? 'الأسبوع كامل ✓ — تقدر تعتمده وتطبعه.'
+      : 'فاضي ' + (cap - used) + ' خانة. دوس «أملأ الأسبوع آليًا» وهيتملّى الـ' + cap + ' خانة كلهم.';
     var sel = el('covClass');
     if (sel && !sel.options.length) {
       sel.innerHTML = c.classes.map(function(n){
-        return '<option value="'+esc(n)+'">'+esc(n)+(c.counts[n] ? ' ('+c.counts[n]+' حصة)' : ' — لسه ما دخلش')+'</option>';
+        return '<option value="'+esc(n)+'">'+esc(n)+(c.counts[n] ? ' ('+c.counts[n]+' حصة)' : '')+'</option>';
       }).join('');
     }
-  }).catch(function(e){ if (el('covSub')) el('covSub').textContent = 'تعذر حساب التغطية: ' + e.message; });
+  }).catch(function(e){ if (el('covSub')) el('covSub').textContent = 'تعذر الحساب: ' + e.message; });
 }
 function suggestClass(){
   var cls = val('covClass');
@@ -493,13 +494,14 @@ function addPicked(){
   }
   next();
 }
-function pickCoverage(){
-  if (!confirm('هيتم توزيع الحصص الفاضية تلقائيًا مع مراعاة تغطية أكبر عدد فصول. تكمّل؟')) return;
+function fillWeek(){
+  var btn = event && event.target; if (btn) { btn.disabled = true; btn.textContent = 'جاري الملء…'; }
   api('weekPickCoverage', [WEEK.weekStart, { periods: Number(APP.settings.lab_periods_per_day || 6) }]).then(function(r){
-    toast('اتضاف ' + r.added + ' حصة · تغطية ' + r.coverage.covered.length + '/' + r.coverage.classes.length + ' فصل');
+    toast('اتضاف ' + (r.placed || 0) + ' حصة · الأسبوع بقى ' + (r.placed || 0) + '/' + (r.slots || 30) + ' خانة');
     viewWeek(WEEK.weekStart);
-  }).catch(function(e){ toast(e.message, true); });
+  }).catch(function(e){ toast(e.message, true); if (btn) { btn.disabled = false; btn.textContent = 'أملأ الأسبوع آليًا (٣٠ حصة)'; } });
 }
+function pickCoverage(){ fillWeek(); }
 function autoPick(){
 
   var periods = Number(APP.settings.periods_per_day || 6);
