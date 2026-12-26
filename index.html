@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="2026-12-26.8">
+<meta name="app-build" content="2026-12-26.9">
 <base target="_top">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1b3a24">
@@ -558,6 +558,16 @@ function fillMediaOpts(){
   if (!box) return;
   box.innerHTML = mediaOptsList().map(function(x){ return '<option value="'+esc(x)+'"></option>'; }).join('');
 }
+function mediaChips(targetId){
+  return '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">'
+    + mediaOptsList().map(function(x){
+        return '<button type="button" class="btn sm g" onclick="setMedia(\''+targetId+'\',this)">'+esc(x)+'</button>';
+      }).join('') + '</div>';
+}
+function setMedia(targetId, btn){
+  var inp = document.getElementById(targetId);
+  if (inp) { inp.value = btn.textContent.trim(); toast('اتاختارت: ' + inp.value); }
+}
 function addMediaType(targetId){
   var name = prompt('اسم الوسيلة الجديدة (مثال: شاشة تفاعلية)');
   if (!name || !String(name).trim()) return;
@@ -592,6 +602,7 @@ function editSlot(day, period){
       + '<input id="msSubject" placeholder="المادة" style="margin-top:6px" value="'+esc(cur.subject||'')+'">'
       + '<label style="display:block;margin-top:10px">الوسيلة المستخدمة</label>'
       + '<input id="msMedia" list="mediaOpts" value="'+esc(cur.media||(APP.settings.default_media||''))+'">'
+      + mediaChips('msMedia')
       + '<button class="btn sm g" style="margin-top:6px" onclick="addMediaType(\'msMedia\')">+ إضافة نوع تاني</button></div>'
       + '<div class="row"><button class="btn p" onclick="manualSlot()">حفظ الخانة</button>'
       + (cur.id ? '<button class="btn r" onclick="clearSlot(\''+cur.id+'\')">مسح الخانة</button>' : '')
@@ -654,6 +665,7 @@ function quickSession(pre){
       + '<div class="f"><label>المادة</label><input id="qsSubject" list="qsSubjectList" placeholder="المادة" value="'+esc(pre.subject||'')+'">'
       + '<datalist id="qsSubjectList">'+opts(subjects)+'</datalist></div>'
       + '<div class="f"><label>الوسيلة المستخدمة</label><input id="qsMedia" list="mediaOpts" value="'+esc(APP.settings.default_media||'حاسب آلى - سبورة ذكية')+'">'
+      + mediaChips('qsMedia')
       + '<button class="btn sm g" style="margin-top:6px" onclick="addMediaType(\'qsMedia\')">+ إضافة نوع تاني</button></div>'
       + '<div class="row"><button class="btn p" onclick="saveQuickSession()">حفظ واعتماد</button>'
       + '<button class="btn" onclick="closeModal()">إلغاء</button></div>');
