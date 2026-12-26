@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="2026-12-26.3">
+<meta name="app-build" content="2026-12-26.4">
 <base target="_top">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1b3a24">
@@ -114,7 +114,7 @@ table.t tr.dayrow td{background:#f3f2e6;font-weight:700}
   </div>
   <main id="view"><div class="wrap"><div class="empty">جاري التحميل…</div></div></main>
   <div class="credit">تصميم وتنفيذ: أبو القاسم</div>
-  <div class="buildtag small" style="opacity:.55;font-size:11px">إصدار 2026-12-26.3</div>
+  <div class="buildtag small" style="opacity:.55;font-size:11px">إصدار 2026-12-26.4</div>
 </div>
 <nav class="nav" id="nav">
   <button data-go="home"><span class="ic" data-ico="home"></span>الرئيسية</button>
@@ -651,20 +651,22 @@ function exportOne(entity){
 }
 
 /* ---------- جدول الحصص المدرسي ---------- */
-var TT = { rows:[], filter:'', limit:60 };
+var TT = { rows:[], filter:'', limit:60, showExcluded:false };
 function viewTimetable(){
   el('view').innerHTML = '<div class="wrap"><div class="empty">جاري التحميل…</div></div>';
   api('listRows', ['Timetable_Imported', null]).then(function(d){
     TT.rows = d.rows;
     var approved = TT.rows.filter(function(r){ return r.status === 'معتمد'; }).length;
+    var excluded = TT.rows.filter(function(r){ return r.status === 'مستبعد (ثانوي)'; }).length;
     var html = '<div class="wrap">';
     html += '<div class="card"><h2>جدول الحصص المدرسي المستورد</h2>'
-      + '<div class="sub">'+TT.rows.length+' سطر · '+approved+' معتمد</div>'
+      + '<div class="sub">'+approved+' حصة معتمدة · '+excluded+' مستبعدة (ثانوي) · إجمالي '+TT.rows.length+' سطر</div>'
       + '<div class="row"><button class="btn g" onclick="pasteTimetable()">لصق من Excel / CSV</button>'
       + '<button class="btn s" onclick="uploadPdf()">عندي ملف PDF</button></div>'
       + '<div class="row" style="margin-top:8px"><button class="btn s" onclick="manualTimetableRow()">إضافة سطر يدوي</button>'
       + '<button class="btn d" onclick="approveAllTT()">اعتماد الكل</button></div>'
-      + '<div class="row" style="margin-top:8px"><button class="btn g" onclick="exportOne(\'Timetable_Imported\')">تصدير الجدول CSV</button></div>'
+      + '<div class="row" style="margin-top:8px"><button class="btn g" onclick="exportOne(\'Timetable_Imported\')">تصدير الجدول CSV</button>'
+      + '<button class="btn s" onclick="toggleExcluded()">'+(TT.showExcluded?'إخفاء المستبعد':'إظهار المستبعد')+'</button></div>'
       + '<div class="row" style="margin-top:8px"><button class="btn r" onclick="clearTT()">حذف الجدول المستورد</button></div>'
       + '<div class="small" style="margin-top:8px">الاستيراد بيحفظ كل السطور كـ«مسودة». راجعها وبعدين اعتمدها عشان تظهر في الاختيار العشوائي. جدول المدرسة الحالي محمّل ومتحوّل من ملف «فصول ديسمبر.pdf» وكل سطوره معتمدة وجاهزة.</div></div>';
     html += '<div class="card"><div class="f"><input id="ttSearch" placeholder="ابحث باسم الفصل أو المعلم أو المادة" oninput="filterTT(this.value)" value="'+esc(TT.filter)+'"></div>'
@@ -675,16 +677,21 @@ function viewTimetable(){
 function ttTable(){
   var q = (TT.filter||'').trim();
   var rows = TT.rows.filter(function(r){
+    if (!TT.showExcluded && r.status === 'مستبعد (ثانوي)') return false;
     if (!q) return true;
     return (String(r.class_name)+' '+String(r.teacher_name)+' '+String(r.subject)+' '+String(r.day)).indexOf(q) >= 0;
   });
   if (!rows.length) return '<div class="empty">مفيش سطور. ارفع ملف الجدول أو الصق البيانات.</div>';
   return '<div class="scroll"><table class="t"><thead><tr><th>اليوم</th><th>الحصة</th><th>الفصل</th><th>المعلم</th><th>المادة</th><th>الحالة</th><th></th></tr></thead><tbody>'
     + rows.slice(0, TT.limit).map(function(r){
+        var pill = r.status === 'معتمد' ? '<span class="pill">معتمد</span>'
+          : (r.status === 'مستبعد (ثانوي)' ? '<span class="pill w">مستبعد (ثانوي)</span>' : '<span class="pill w">مسودة</span>');
+        var nextStatus = r.status === 'معتمد' ? 'مسودة' : 'معتمد';
+        var btnLabel = r.status === 'معتمد' ? 'إلغاء' : (r.status === 'مستبعد (ثانوي)' ? 'إرجاع' : 'اعتماد');
         return '<tr><td>'+esc(r.day)+'</td><td>'+r.period+'</td><td>'+esc(r.class_name)+'</td><td>'+esc(r.teacher_name)+'</td>'
-          + '<td>'+esc(r.subject)+'</td><td>'+(r.status==='معتمد'?'<span class="pill">معتمد</span>':'<span class="pill w">مسودة</span>')+'</td>'
-          + '<td><button class="btn sm '+(r.status==='معتمد'?'s':'p')+'" onclick="toggleTT(\''+r.id+'\',\''+(r.status==='معتمد'?'مسودة':'معتمد')+'\')">'
-          + (r.status==='معتمد'?'إلغاء':'اعتماد')+'</button> '
+          + '<td>'+esc(r.subject)+'</td><td>'+pill+'</td>'
+          + '<td><button class="btn sm '+(r.status==='معتمد'?'s':'p')+'" onclick="toggleTT(\''+r.id+'\',\''+nextStatus+'\')">'
+          + btnLabel+'</button> '
           + '<button class="btn sm r" onclick="delTT(\''+r.id+'\')">حذف</button></td></tr>';
       }).join('') + '</tbody></table></div>'
     + (rows.length > TT.limit ? '<div class="row" style="margin-top:8px"><button class="btn g" onclick="ttMore()">عرض المزيد ('+(rows.length-TT.limit)+' سطر فاضل)</button></div>' : '')
@@ -692,6 +699,7 @@ function ttTable(){
 }
 function filterTT(q){ TT.filter = q; el('ttTable').innerHTML = ttTable(); }
 function ttMore(){ TT.limit = (TT.limit||60) + 60; el('ttTable').innerHTML = ttTable(); }
+function toggleExcluded(){ TT.showExcluded = !TT.showExcluded; viewTimetable(); }
 function toggleTT(id, status){
   api('saveRow', ['Timetable_Imported', { id:id, status:status }]).then(function(){ viewTimetable(); })
     .catch(function(e){ toast(e.message, true); });
