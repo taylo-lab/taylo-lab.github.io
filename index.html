@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="2026-12-26.10">
+<meta name="app-build" content="2026-12-26.11">
 <base target="_top">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1b3a24">
@@ -585,7 +585,7 @@ function addMediaType(targetId){
 function editSlot(day, period){
   SLOT_DAY = day; SLOT_PERIOD = period;
   api('listRows', ['Timetable_Imported', { day: day }]).then(function(d){
-    CANDS = d.rows.filter(function(r){ return Number(r.period) === Number(period); });
+    CANDS = d.rows.filter(function(r){ return Number(r.period) === Number(period) && String(r.status || '') === 'معتمد'; });
     var cur = WEEK.rows.filter(function(r){ return r.day === day && Number(r.period) === Number(period); })[0] || {};
     var html = '<h3>'+day+' — الحصة '+period+'</h3>';
     if (CANDS.length) {
