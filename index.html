@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="2026-12-26.11">
+<meta name="app-build" content="2026-12-26.12">
 <base target="_top">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1b3a24">
@@ -182,6 +182,20 @@ function toast(msg, isErr){
   b.innerHTML = '<div class="toast'+(isErr?' err':'')+'">'+esc(msg)+'</div>';
   clearTimeout(window.__tt);
   window.__tt = setTimeout(function(){ b.innerHTML=''; }, isErr?4500:2200);
+}
+function progress(pct, text){
+  var b = document.getElementById('toastBox');
+  if (!b) return;
+  var p = Math.max(0, Math.min(100, Math.round(pct || 0)));
+  b.innerHTML = '<div class="toast"><div style="margin-bottom:6px">' + esc(text || '') + '</div>'
+    + '<div style="height:9px;background:#e5e3d6;border-radius:5px;overflow:hidden">'
+    + '<div style="height:100%;width:' + p + '%;background:#1b3a24;transition:width .25s"></div></div>'
+    + '<div class="small" style="margin-top:4px">' + p + '%</div></div>';
+  clearTimeout(window.__tt);
+}
+function progressDone(msg){
+  progress(100, msg || 'خلص');
+  window.__tt = setTimeout(function(){ var b = document.getElementById('toastBox'); if (b) b.innerHTML = ''; }, 1800);
 }
 function openModal(html){
   document.getElementById('modalBox').innerHTML = '<div class="modal" id="mdl"><div class="box">'+html+'</div></div>';
@@ -511,11 +525,11 @@ function fillWeek(){
 function pickCoverage(){ fillWeek(); }
 function autoPick(){
 
-  var periods = Number(APP.settings.periods_per_day || 6);
+  var periods = Number(APP.settings.lab_periods_per_day || 6);
   openModal('<h3>اختيار عشوائي من جدول المدرسة</h3>'
     + '<div class="f"><label>عدد الحصص في اليوم</label><input id="apPeriods" type="number" min="1" max="8" value="'+periods+'"></div>'
     + '<div class="f"><label><input type="checkbox" id="apReplace"> استبدال الحصص المعتمدة كمان</label></div>'
-    + '<div class="small">الاختيار من الحصص المستوردة والمعتمدة فقط، وبيمنع تكرار نفس الفصل أو نفس المعلم في نفس الحصة.</div>'
+    + '<div class="small">حصص أ/ مديحة عبد العظيم بتتحط الأول، والباقي بيتلي حواليها. الاختيار من الحصص المعتمدة والمواد اللي بتشتغل عليها بس.</div>'
     + '<div class="row" style="margin-top:12px"><button class="btn p" onclick="doAutoPick()">اعمل الاختيار</button>'
     + '<button class="btn" onclick="closeModal()">إلغاء</button></div>');
 }
@@ -545,6 +559,18 @@ function approveWeek(){
   if (!confirm('اعتماد الأسبوع؟ هتتثبت الحصص في السجل ويتولد سجل التشغيل.')) return;
   api('weekApprove', [WEEK.weekStart]).then(function(r){ toast('اتعتمد '+r.approved+' حصة · اتولد '+r.operations+' سطر'); viewWeek(WEEK.weekStart); })
     .catch(function(e){ toast(e.message, true); });
+}
+function labSubjectList(){
+  var raw = String((APP.settings && APP.settings.lab_subjects) || '').trim();
+  if (!raw) return [];
+  return raw.split(',').map(function(x){ return x.trim(); }).filter(Boolean);
+}
+function subjectOK(sub, list){
+  if (!list || !list.length) return true;
+  var t = String(sub || '').trim();
+  if (!t) return false;
+  for (var i = 0; i < list.length; i++) { if (t === list[i] || t.indexOf(list[i]) >= 0) return true; }
+  return false;
 }
 function mediaOptsList(){
   var raw = String((APP.settings && APP.settings.media_types) || '');
@@ -585,7 +611,12 @@ function addMediaType(targetId){
 function editSlot(day, period){
   SLOT_DAY = day; SLOT_PERIOD = period;
   api('listRows', ['Timetable_Imported', { day: day }]).then(function(d){
-    CANDS = d.rows.filter(function(r){ return Number(r.period) === Number(period) && String(r.status || '') === 'معتمد'; });
+    var subs = labSubjectList();
+    CANDS = d.rows.filter(function(r){
+      if (Number(r.period) !== Number(period)) return false;
+      if (String(r.status || '') !== 'معتمد') return false;
+      return subjectOK(r.subject, subs);
+    });
     var cur = WEEK.rows.filter(function(r){ return r.day === day && Number(r.period) === Number(period); })[0] || {};
     var html = '<h3>'+day+' — الحصة '+period+'</h3>';
     if (CANDS.length) {
@@ -763,44 +794,63 @@ function approveAllTT(){
   var drafts = TT.rows.filter(function(r){ return r.status !== 'معتمد'; });
   if (!drafts.length) { toast('كله معتمد بالفعل'); return; }
   if (!confirm('اعتماد '+drafts.length+' سطر؟')) return;
-  var i = 0;
-  function next(){
-    if (i >= drafts.length) { toast('اتعتمد '+drafts.length+' سطر'); viewTimetable(); return; }
-    var r = drafts[i++];
-    api('saveRow', ['Timetable_Imported', { id:r.id, status:'معتمد' }]).then(next).catch(function(e){ toast(e.message, true); });
-  }
-  next();
+  progress(30, 'جاري اعتماد السطور…');
+  api('timetableApproveAll', []).then(function(r){
+    progressDone('اتعتمد ' + (r.approved || 0) + ' سطر');
+    toast('اتعتمد ' + (r.approved || 0) + ' سطر');
+    viewTimetable();
+  }).catch(function(e){ toast('فشل الاعتماد: ' + e.message, true); });
 }
 function clearTT(){
-  if (!confirm('حذف كل الجدول المستورد؟')) return;
-  var i = 0;
-  function next(){
-    if (i >= TT.rows.length) { toast('اتمسح'); viewTimetable(); return; }
-    api('deleteRow', ['Timetable_Imported', TT.rows[i++].id]).then(next).catch(function(e){ toast(e.message, true); });
-  }
-  next();
+  if (!confirm('هيتم حذف كل الجدول المستورد (' + TT.rows.length + ' سطر). الحصص اللي في جدول الأسبوع مش هتتمسح. تكمل؟')) return;
+  progress(20, 'جاري حذف الجدول القديم…');
+  api('timetableClear', ['']).then(function(r){
+    progressDone('اتمسح ' + r.deleted + ' سطر');
+    toast('اتمسح ' + r.deleted + ' سطر · فاضل ' + r.remaining);
+    viewTimetable();
+  }).catch(function(e){ toast('فشل الحذف: ' + e.message, true); });
 }
 function pasteTimetable(){
   openModal('<h3>لصق جدول الحصص</h3>'
     + '<div class="small">الصق من Excel أو CSV. الأعمدة: اليوم، الحصة، الفصل، المعلم، المادة (كل سطر حصة).</div>'
+    + '<div class="f" style="margin-top:8px"><label><input type="checkbox" id="ttReplace"' + ((TT.rows && TT.rows.length) ? ' checked' : '') + '> استبدال الجدول الموجود بالكامل (شيل علامة الصح لو عايز تضيف على الموجود)</label></div>'
     + '<div class="f" style="margin-top:8px"><textarea id="ttPaste" style="min-height:160px" placeholder="الأحد	1	2/1 ب	أ/ سارة	عربي"></textarea></div>'
     + '<div class="row"><button class="btn p" onclick="doPasteTT()">استيراد</button>'
     + '<button class="btn" onclick="closeModal()">إلغاء</button></div>');
 }
 function doPasteTT(){
-  var text = val('ttPaste');
+  var rep = !!(el('ttReplace') && el('ttReplace').checked);
+  var text = val('ttPaste') || '';
   closeModal();
-  api('importTimetable', [text, 'لصق يدوي', false]).then(function(r){ toast('اتستورد '+r.imported+' سطر'); viewTimetable(); })
-    .catch(function(e){ toast(e.message, true); });
+  var lines = text.split(/\r?\n/).filter(function(x){ return String(x).trim(); });
+  if (!lines.length) { toast('الصق بيانات الجدول الأول', true); return; }
+  var size = 120, batches = [];
+  for (var k = 0; k < lines.length; k += size) batches.push(lines.slice(k, k + size).join('\n'));
+  var total = 0, done = 0;
+  function step(){
+    if (done >= batches.length) {
+      progressDone('اتحفظ ' + total + ' سطر');
+      toast('اتحفظ ' + total + ' سطر' + (rep ? ' · الجدول القديم اتستبدل' : ' · اتضاف على الموجود'));
+      viewTimetable();
+      return;
+    }
+    progress(done * 100 / batches.length, 'جاري الحفظ… ' + total + ' سطر');
+    api('importTimetable', [batches[done], 'لصق يدوي', rep && done === 0]).then(function(r){
+      total += (r.imported || 0); done++; step();
+    }).catch(function(e){
+      progress(100, 'وقفت');
+      toast('وقف عند ' + total + ' سطر: ' + e.message, true);
+    });
+  }
+  progress(1, 'جاري قراءة البيانات…');
+  step();
 }
 function uploadPdf(){
   openModal('<h3>عندي ملف PDF للجدول</h3>'
     + '<div class="small">ملفات جداول aSc بتطلع PDF بنص مش مرتّب، فتحويلها جوه البرنامج مش مضمون.<br>'
     + 'الأسهل والأضمن: ابعتها لنا في الشات (واتساب أو آي مسج) وهنحوّلها ونحمّلها في الجدول جاهزة ومعتمدة، من غير أي شغل منك.</div>'
     + '<div class="small" style="margin-top:8px">لو حابب تجرّب بنفسك: ارفع الملف وهنحاول نستخرج النص. لو النتيجة مش مفهومة، هنقولك بوضوح إن التحويل محتاج يتم من عندنا.</div>'
-    + '<div class="f" style="margin-top:10px"><input type="file" id="pdfFile" accept="application/pdf"></div>'
-    + '<div class="row"><button class="btn p" onclick="doUploadPdf()">ارفع واستخرج</button>'
-    + '<button class="btn" onclick="closeModal()">إلغاء</button></div>');
+    + '<div class="row" style="margin-top:10px"><button class="btn p" onclick="closeModal()">تمام، هبعته في الشات</button></div>');
 }
 function doUploadPdf(){
   var f = el('pdfFile').files[0];
@@ -1244,7 +1294,7 @@ function viewSettings(){
   api('listRows', ['Settings', null]).then(function(d){
     var fields = [
       ['app_name','اسم البرنامج'],['school_name','اسم المدرسة'],['directorate','المديرية'],['admin','الإدارة التعليمية'],
-      ['academic_year','العام الدراسي'],['media_types','أنواع الوسائل (مفصولة بفاصلة)'],['lab_name','اسم المعمل (في الشاشات)'],['specialist_name','أخصائي التطوير (التوقيع)'],
+      ['academic_year','العام الدراسي'],['media_types','أنواع الوسائل (مفصولة بفاصلة)'],['lab_subjects','المواد اللي بتشتغل عليها (مفصولة بفاصلة)'],['lab_name','اسم المعمل (في الشاشات)'],['specialist_name','أخصائي التطوير (التوقيع)'],
       ['follow_up_name','المتابعة (التوقيع)'],['principal_name','مدير المدرسة (التوقيع)'],['default_media','الوسيلة المستخدمة الافتراضية'],
       ['periods_per_day','عدد الحصص في اليوم'],['allowed_emails','إيميلات مسموحة (مفصولة بفاصلة)'],['credit_line','سطر الكريديت']
     ];
