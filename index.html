@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="2026-12-26.14">
+<meta name="app-build" content="2026-12-26.15">
 <base target="_top">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1b3a24">
@@ -161,7 +161,11 @@ function apiUrlFor(fn, args){
   return DEFAULT_API_URL + '?api=' + encodeURIComponent(fn)
     + '&args=' + encodeURIComponent(JSON.stringify(args || []));
 }
-function api(fn, args){
+var API_CACHE_ = {}, API_TTL_ = 20000;
+var API_WRITE_ = {weekSaveSlot:1, weekDeleteSlot:1, weekApprove:1, opsGenerate:1, opsSaveWeek:1, importTimetable:1,
+  timetableClear:1, timetableApproveAll:1, saveRow:1, deleteRow:1, weekPickCoverage:1, weekAutoPick:1, weekCopy:1,
+  saveSettings:1, mediaAdd:1, trainingAdd:1, planCreate:1, planExecute:1, importStudents:1, backupNow:1, importPdf:1};
+function apiRaw(fn, args){
   return fetch(apiUrlFor(fn, args), { method: 'GET', credentials: 'omit', cache: 'no-store' })
     .then(function(r){ return r.text(); })
     .then(function(t){
@@ -174,6 +178,16 @@ function api(fn, args){
       if (e && /Failed to fetch|NetworkError|Load failed/i.test(e.message || '')) throw new Error('تعذر الاتصال بالسيرفر — اتأكد من الإنترنت وحاول تاني');
       throw e;
     });
+}
+
+function api(fn, args){
+  var key = fn + '|' + JSON.stringify(args || []);
+  var hit = API_CACHE_[key];
+  if (!API_WRITE_[fn] && hit && (Date.now() - hit.t) < API_TTL_) return Promise.resolve(hit.v);
+  return apiRaw(fn, args).then(function(v){
+    if (API_WRITE_[fn]) { API_CACHE_ = {}; } else { API_CACHE_[key] = { t: Date.now(), v: v }; }
+    return v;
+  });
 }
 
 function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
