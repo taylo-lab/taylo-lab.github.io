@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="2026-12-26.7">
+<meta name="app-build" content="2026-12-26.8">
 <base target="_top">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1b3a24">
@@ -106,6 +106,7 @@ table.t tr.dayrow td{background:#f3f2e6;font-weight:700}
 <meta name="apple-mobile-web-app-title" content="معمل تايلو">
 </head>
 <body>
+<datalist id="mediaOpts"></datalist>
 <div class="app">
   <div class="top">
     <button class="iconbtn" id="btnHome" title="الرئيسية" data-ico="home"></button>
@@ -332,7 +333,7 @@ function viewOps(ws){
             html += '<div class="opscard" data-day="'+day+'" data-period="'+p+'" data-id="'+(r.id||'')+'">'
               + '<div class="opstop"><span class="chip">حصة '+p+'</span><b>'+esc(r.class_name||'—')+'</b>'
               + '<span class="small">'+esc(r.teacher_name||'')+' · '+esc(r.subject||'')+'</span></div>'
-              + '<label class="fl">الوسيلة المستخدمة<input class="ops-media" value="'+esc(r.media||'')+'"></label>'
+              + '<label class="fl">الوسيلة المستخدمة<input class="ops-media" list="mediaOpts" value="'+esc(r.media||'')+'"></label>'
               + '<label class="fl">الدرس / الموضوع<input class="ops-lesson" value="'+esc(r.lesson||'')+'"></label>'
               + '<label class="fl">ملاحظات<input class="ops-notes" value="'+esc(r.notes||'')+'"></label>'
               + '</div>';
@@ -354,7 +355,7 @@ function viewOps(ws){
             + '<td>'+esc(r.class_name||'—')+'</td>'
             + '<td>'+esc(r.teacher_name||'—')+'</td>'
             + '<td>'+esc(r.subject||'—')+'</td>'
-            + '<td><input class="ops-media" value="'+esc(r.media||'')+'"></td>'
+            + '<td><input class="ops-media" list="mediaOpts" value="'+esc(r.media||'')+'"></td>'
             + '<td><input class="ops-lesson" value="'+esc(r.lesson||'')+'"></td>'
             + '<td><input class="ops-notes" value="'+esc(r.notes||'')+'"></td>'
             + '</tr>';
@@ -545,6 +546,30 @@ function approveWeek(){
   api('weekApprove', [WEEK.weekStart]).then(function(r){ toast('اتعتمد '+r.approved+' حصة · اتولد '+r.operations+' سطر'); viewWeek(WEEK.weekStart); })
     .catch(function(e){ toast(e.message, true); });
 }
+function mediaOptsList(){
+  var raw = String((APP.settings && APP.settings.media_types) || '');
+  var arr = raw.split(',').map(function(x){ return x.trim(); }).filter(Boolean);
+  var d = String((APP.settings && APP.settings.default_media) || '').trim();
+  if (d && arr.indexOf(d) < 0) arr.unshift(d);
+  return arr;
+}
+function fillMediaOpts(){
+  var box = document.getElementById('mediaOpts');
+  if (!box) return;
+  box.innerHTML = mediaOptsList().map(function(x){ return '<option value="'+esc(x)+'"></option>'; }).join('');
+}
+function addMediaType(targetId){
+  var name = prompt('اسم الوسيلة الجديدة (مثال: شاشة تفاعلية)');
+  if (!name || !String(name).trim()) return;
+  var n = String(name).trim();
+  api('mediaAdd', [n]).then(function(r){
+    APP.settings.media_types = (r.list || []).join(',');
+    fillMediaOpts();
+    var inp = document.getElementById(targetId);
+    if (inp) inp.value = n;
+    toast('اتضافت: ' + n);
+  }).catch(function(e){ toast(e.message, true); });
+}
 function editSlot(day, period){
   SLOT_DAY = day; SLOT_PERIOD = period;
   api('listRows', ['Timetable_Imported', { day: day }]).then(function(d){
@@ -564,7 +589,10 @@ function editSlot(day, period){
     html += '<div class="f" style="margin-top:10px"><label>أو إدخال يدوي</label>'
       + '<input id="msCls" placeholder="الفصل" value="'+esc(cur.class_name||'')+'">'
       + '<input id="msTeacher" placeholder="اسم المعلم" style="margin-top:6px" value="'+esc(cur.teacher_name||'')+'">'
-      + '<input id="msSubject" placeholder="المادة" style="margin-top:6px" value="'+esc(cur.subject||'')+'"></div>'
+      + '<input id="msSubject" placeholder="المادة" style="margin-top:6px" value="'+esc(cur.subject||'')+'">'
+      + '<label style="display:block;margin-top:10px">الوسيلة المستخدمة</label>'
+      + '<input id="msMedia" list="mediaOpts" value="'+esc(cur.media||(APP.settings.default_media||''))+'">'
+      + '<button class="btn sm g" style="margin-top:6px" onclick="addMediaType(\'msMedia\')">+ إضافة نوع تاني</button></div>'
       + '<div class="row"><button class="btn p" onclick="manualSlot()">حفظ الخانة</button>'
       + (cur.id ? '<button class="btn r" onclick="clearSlot(\''+cur.id+'\')">مسح الخانة</button>' : '')
       + '<button class="btn" onclick="closeModal()">إلغاء</button></div>';
@@ -575,12 +603,12 @@ function pickSlot(i){
   var c = CANDS[i];
   saveSlot(c.class_name, c.teacher_name || '', c.subject || '');
 }
-function manualSlot(){ saveSlot(val('msCls'), val('msTeacher'), val('msSubject')); }
-function saveSlot(cls, teacher, subject){
+function manualSlot(){ saveSlot(val('msCls'), val('msTeacher'), val('msSubject'), val('msMedia')); }
+function saveSlot(cls, teacher, subject, media){
   if (!cls) { toast('اكتب الفصل', true); return; }
   closeModal();
   api('weekSaveSlot', [{ week_start: WEEK.weekStart, day: SLOT_DAY, period: SLOT_PERIOD, class_name: cls,
-    teacher_name: teacher, subject: subject, media: APP.settings.default_media || '', status: 'مسودة', source: 'يدوي' }])
+    teacher_name: teacher, subject: subject, media: media || APP.settings.default_media || '', status: 'مسودة', source: 'يدوي' }])
     .then(function(){ toast('اتحفظت الخانة'); viewWeek(WEEK.weekStart); })
     .catch(function(e){ toast(e.message, true); });
 }
@@ -625,7 +653,8 @@ function quickSession(pre){
       + '<datalist id="qsTeacherList">'+opts(teachers)+'</datalist></div>'
       + '<div class="f"><label>المادة</label><input id="qsSubject" list="qsSubjectList" placeholder="المادة" value="'+esc(pre.subject||'')+'">'
       + '<datalist id="qsSubjectList">'+opts(subjects)+'</datalist></div>'
-      + '<div class="f"><label>الوسيلة</label><input id="qsMedia" value="'+esc(APP.settings.default_media||'حاسب آلى - سبورة ذكية')+'"></div>'
+      + '<div class="f"><label>الوسيلة المستخدمة</label><input id="qsMedia" list="mediaOpts" value="'+esc(APP.settings.default_media||'حاسب آلى - سبورة ذكية')+'">'
+      + '<button class="btn sm g" style="margin-top:6px" onclick="addMediaType(\'qsMedia\')">+ إضافة نوع تاني</button></div>'
       + '<div class="row"><button class="btn p" onclick="saveQuickSession()">حفظ واعتماد</button>'
       + '<button class="btn" onclick="closeModal()">إلغاء</button></div>');
   });
@@ -1201,7 +1230,7 @@ function viewSettings(){
   api('listRows', ['Settings', null]).then(function(d){
     var fields = [
       ['app_name','اسم البرنامج'],['school_name','اسم المدرسة'],['directorate','المديرية'],['admin','الإدارة التعليمية'],
-      ['academic_year','العام الدراسي'],['lab_name','اسم المعمل (في الشاشات)'],['specialist_name','أخصائي التطوير (التوقيع)'],
+      ['academic_year','العام الدراسي'],['media_types','أنواع الوسائل (مفصولة بفاصلة)'],['lab_name','اسم المعمل (في الشاشات)'],['specialist_name','أخصائي التطوير (التوقيع)'],
       ['follow_up_name','المتابعة (التوقيع)'],['principal_name','مدير المدرسة (التوقيع)'],['default_media','الوسيلة المستخدمة الافتراضية'],
       ['periods_per_day','عدد الحصص في اليوم'],['allowed_emails','إيميلات مسموحة (مفصولة بفاصلة)'],['credit_line','سطر الكريديت']
     ];
@@ -1261,6 +1290,7 @@ function init(){
   fillIcons();
   api('bootstrap').then(function(d){
     APP.settings = d.settings || {};
+    fillMediaOpts();
     APP.teachers = d.teachers || [];
     APP.classes = d.classes || [];
     APP.students = d.students || [];
