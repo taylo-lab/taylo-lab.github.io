@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="2026-12-26.15">
+<meta name="app-build" content="2026-12-26.16">
 <base target="_top">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1b3a24">
@@ -355,7 +355,8 @@ function viewOps(ws){
       if (narrow) {
         html += '<div class="card">';
         days.forEach(function(day, di){
-          html += '<div class="dayblock"><div class="dayhead">'+day+' — '+fmtDMY(addDays(w, di))+'</div>';
+          html += '<div class="dayblock"><div class="dayhead">'+day+' — '+fmtDMY(addDays(w, di))+' '+opsDayBadge(day)
+            + ' <button class="btn sm p" onclick="saveOpsDay(\''+day+'\')">حفظ اليوم</button></div>';
           for (var p = 1; p <= periods; p++) {
             var r = bySlot[day+'|'+p] || {};
             html += '<div class="opscard" data-day="'+day+'" data-period="'+p+'" data-id="'+(r.id||'')+'">'
@@ -374,7 +375,8 @@ function viewOps(ws){
         + '<th>التاريخ</th><th>الحصة</th><th>الفصل</th><th>اسم المعلم</th><th>المادة</th><th>الوسيلة المستخدمة</th><th>الدرس / الموضوع</th><th>ملاحظات</th>'
         + '</tr></thead><tbody>';
       days.forEach(function(day, di){
-        html += '<tr class="dayrow"><td colspan="8">'+day+' — '+fmtDMY(addDays(w, di))+'</td></tr>';
+        html += '<tr class="dayrow"><td colspan="8">'+day+' — '+fmtDMY(addDays(w, di))+' '+opsDayBadge(day)
+          + ' <button class="btn sm p" onclick="saveOpsDay(\''+day+'\')">حفظ اليوم</button></td></tr>';
         for (var p = 1; p <= periods; p++) {
           var r = bySlot[day+'|'+p] || {};
           html += '<tr data-day="'+day+'" data-period="'+p+'" data-id="'+(r.id||'')+'">'
@@ -400,6 +402,34 @@ function viewOps(ws){
   }).catch(function(e){ el('view').innerHTML = '<div class="wrap"><div class="card">خطأ: '+esc(e.message)+'</div></div>'; });
 }
 function goWeek(){ viewWeek(OPS.weekStart || APP.weekStart); }
+function opsDayStat(day){
+  var periods = Number(APP.settings.lab_periods_per_day || 6);
+  var filled = (OPS.rows || []).filter(function(r){ return r.day === day && String(r.lesson || '').trim(); }).length;
+  return { filled: filled, periods: periods, done: filled >= periods };
+}
+function opsDayBadge(day){
+  var st = opsDayStat(day);
+  return '<span class="small">' + st.filled + '/' + st.periods + ' مسجل</span>'
+    + (st.done ? ' <span class="pill">خلص ✓</span>' : '');
+}
+function saveOpsDay(day){
+  var rows = [];
+  document.querySelectorAll('[data-day="' + day + '"][data-id]').forEach(function(tr){
+    var id = tr.getAttribute('data-id');
+    if (!id) return;
+    rows.push({ id: id, day: day, period: Number(tr.getAttribute('data-period')),
+      lesson: tr.querySelector('.ops-lesson').value, notes: tr.querySelector('.ops-notes').value,
+      media: tr.querySelector('.ops-media').value,
+      date: addDays(OPS.weekStart, (APP.workDays || []).indexOf(day)) });
+  });
+  if (!rows.length) { toast('مفيش سطور لليوم ده', true); return; }
+  progress(40, 'جاري حفظ ' + day + '…');
+  api('opsSaveWeek', [OPS.weekStart, rows]).then(function(){
+    progressDone('اتحفظ ' + day);
+    toast('اتحفظ يوم ' + day);
+    viewOps(OPS.weekStart);
+  }).catch(function(e){ toast(e.message, true); });
+}
 function genOps(){
   api('opsGenerate', [OPS.weekStart]).then(function(r){ toast('اتولد '+r.created+' سطر'); viewOps(OPS.weekStart); })
     .catch(function(e){ toast(e.message, true); });
